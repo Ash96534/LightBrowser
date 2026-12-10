@@ -17,7 +17,44 @@ from browser import LightBrowser, run_api  # noqa: E402
 import requests  # noqa: E402
 
 
+def test_start_browser_headless_sets_offscreen() -> None:
+    """start_browser(headless=True) sets QT_QPA_PLATFORM=offscreen before
+    QApplication is created; headless=False leaves the variable untouched."""
+    from unittest.mock import patch
+
+    os.environ.pop("QT_QPA_PLATFORM", None)
+
+    captured: dict[str, str | None] = {}
+
+    def fake_qapp(argv: list[str]) -> object:
+        captured["at_creation"] = os.environ.get("QT_QPA_PLATFORM")
+        return object()
+
+    with patch.object(bmod, "QApplication", side_effect=fake_qapp), \
+         patch.object(bmod, "LightBrowser") as mock_browser:
+        mock_browser.return_value.show = lambda: None
+        app = bmod.start_browser(headless=True)
+
+    assert app is not None
+    assert os.environ.get("QT_QPA_PLATFORM") == "offscreen"
+    assert captured["at_creation"] == "offscreen", (
+        "QT_QPA_PLATFORM must be offscreen before QApplication creation"
+    )
+
+    # headless=False (default) must not set the variable
+    os.environ.pop("QT_QPA_PLATFORM", None)
+    with patch.object(bmod, "QApplication", side_effect=fake_qapp), \
+         patch.object(bmod, "LightBrowser") as mock_browser:
+        mock_browser.return_value.show = lambda: None
+        bmod.start_browser()
+    assert os.environ.get("QT_QPA_PLATFORM") is None
+
+    bmod._browser = None
+    print("PASS: unit test start_browser(headless=...) env handling")
+
+
 def main() -> None:
+    test_start_browser_headless_sets_offscreen()
     qapp = QApplication.instance() or QApplication(sys.argv)
     browser = LightBrowser()
     bmod._browser = browser

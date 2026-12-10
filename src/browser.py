@@ -513,8 +513,10 @@ def media_file(name: str) -> FileResponse:
     return FileResponse(path, media_type=media_type, filename=name)
 
 
-def start_browser() -> QApplication:
+def start_browser(headless: bool = False) -> QApplication:
     global _browser
+    if headless:
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     qapp = QApplication(sys.argv)
     _browser = LightBrowser()
     _browser.show()
@@ -531,7 +533,8 @@ def run_api(host: str = "127.0.0.1", port: int = 8765) -> None:
 
 
 if __name__ == "__main__":
+    headless = "--headless" in sys.argv
     api_thread = threading.Thread(target=run_api, daemon=True)
     api_thread.start()
-    qapp = start_browser()
+    qapp = start_browser(headless=headless)
     sys.exit(qapp.exec())

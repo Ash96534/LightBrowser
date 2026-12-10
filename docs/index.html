@@ -120,38 +120,30 @@ curl -X POST http://127.0.0.1:8765/api/media/download \
 
 <section id="demo" class="demo">
 <div class="container">
-<h2>Live Demo</h2>
-<p>This demo talks to a running LightBrowser instance at <code>http://127.0.0.1:8765</code>. Start the browser locally (<code>python src/browser.py</code>), then use the controls below to drive it from your browser.</p>
-<div class="alert alert-info">
-💡 <strong>Note:</strong> GitHub Pages is static, so this demo can only talk to a LightBrowser instance running on <em>your</em> machine. If nothing is running at <code>127.0.0.1:8765</code>, the calls will fail — that's expected.
+<h2>Live Demo (Simulated)</h2>
+<p>This is a <strong>simulated demo</strong>. GitHub Pages is static and cannot run a real LightBrowser instance or connect to <code>http://127.0.0.1:8765</code>. The outputs below are realistic examples of what the real API returns. To use the actual browser, run <code>python src/browser.py</code> locally.</p>
+<div class="alert alert-sim">
+⚠️ <strong>SIMULATED DEMO</strong> — Not connected to a real browser. Outputs are example data only.
 </div>
 
-<div class="demo-controls">
-<div class="form-group">
-<label>URL</label>
-<input type="text" id="demoUrl" placeholder="https://example.com">
-</div>
-<div class="form-group">
-<button class="btn btn-primary" onclick="demoNavigate()">Navigate</button>
-<button class="btn" onclick="demoPage()">Get Page Info</button>
-<button class="btn" onclick="demoScreenshot()">Screenshot</button>
+<div class="sim-choices">
+<label class="choice-label">Choose a simulated site:</label>
+<button class="btn choice-btn" onclick="loadSim('example')">Example Domain</button>
+<button class="btn choice-btn" onclick="loadSim('wikipedia')">Wikipedia — Solar System</button>
+<button class="btn choice-btn" onclick="loadSim('github')">GitHub</button>
 </div>
 
-<div class="form-group">
-<label>JavaScript</label>
-<input type="text" id="demoJs" placeholder="document.title" value="document.title">
-<button class="btn" onclick="demoEval()">Eval JS</button>
+<div class="sim-actions">
+<button class="btn btn-primary" onclick="demoAction('page')">Get Page Info</button>
+<button class="btn" onclick="demoAction('eval')">Eval JS (document.title)</button>
+<button class="btn" onclick="demoAction('media')">Download All Media</button>
+<button class="btn" onclick="demoAction('screenshot')">Screenshot</button>
+<button class="btn" onclick="demoAction('cookies')">List Cookies</button>
 </div>
 
-<div class="form-group">
-<label>Download Media</label>
-<button class="btn" onclick="demoMediaAll()">Download All Page Media</button>
-<button class="btn" onclick="demoMediaCache()">List Media Cache</button>
+<pre id="demoOutput" class="output">Select a site, then click an action to see the simulated API output.</pre>
 </div>
-
-<pre id="demoOutput" class="output">No calls yet. Start LightBrowser and click a button above.</pre>
-</div>
-</div>
+</section>
 
 <section id="install" class="install">
 <div class="container">

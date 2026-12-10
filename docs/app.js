@@ -1,78 +1,161 @@
-const BASE = "http://127.0.0.1:8765";
+/* LightBrowser GitHub Pages demo — SIMULATED outputs only.
+   GitHub Pages is static; this cannot connect to a real LightBrowser instance.
+   All data below is example output showing what the real API returns.
+*/
+
 const output = document.getElementById("demoOutput");
+let currentSim = null;
 
-function log(title, data) {
-  const ts = new Date().toLocaleTimeString();
-  let body;
-  if (typeof data === "string") {
-    body = data;
-  } else if (data instanceof Error) {
-    body = data.message;
-  } else {
-    try { body = JSON.stringify(data, null, 2); } catch (e) { body = String(data); }
+// Simulated site data — mirrors what the real API returns
+const SIMS = {
+  example: {
+    title: "Example Domain",
+    url: "https://example.com/",
+    html: "<!doctype html><html><head><title>Example Domain</title></head><body><div><h1>Example Domain</h1><p>This domain is for use in illustrative examples in documents. You may use this domain in literature without prior coordination or asking for permission.</p><p><a href=\"https://iana.org/help/example-domains\">More information...</a></p></div></body></html>",
+    text: "Example Domain\nThis domain is for use in illustrative examples in documents. You may use this domain in literature without prior coordination or asking for permission.\nMore information...",
+    links: [{ text: "More information", href: "https://iana.org/help/example-domains" }],
+    scripts: [],
+    images: [],
+    videos: [],
+    audios: [],
+    forms: [],
+    cookies: [],
+    media: [],
+    screenshot: "https://via.placeholder.com/600x400.png?text=Example+Domain",
+  },
+  wikipedia: {
+    title: "Solar System - Wikipedia",
+    url: "https://en.wikipedia.org/wiki/Solar_System",
+    html: "<!doctype html><html><head><title>Solar System - Wikipedia</title></head><body>... (2.1 MB of HTML) ...</body></html>",
+    text: "Solar System - Wikipedia\nFrom Wikipedia, the free encyclopedia\nThe Solar System is the gravitationally bound system of the Sun and the objects that orbit it...",
+    links: [
+      { text: "Jump to content", href: "#bodyContent" },
+      { text: "Main Page", href: "/wiki/Main_Page" },
+      { text: "Sun", href: "/wiki/Sun" },
+      { text: "Earth", href: "/wiki/Earth" },
+      { text: "Mars", href: "/wiki/Mars" },
+    ],
+    scripts: ["https://en.wikipedia.org/static/javascript/..."],
+    images: [
+      { src: "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Solar_system.jpg/320px-Solar_system.jpg", alt: "Solar System" },
+      { src: "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2f/Sun.jpg/320px-Sun.jpg", alt: "The Sun" },
+    ],
+    videos: [
+      { src: "https://upload.wikimedia.org/wikipedia/commons/transcoded/6/6b/Solar_System.ogg/Solar_System.ogg.mp3", poster: "" },
+    ],
+    audios: [],
+    forms: [{ action: "", method: "GET", id: "searchform" }],
+    cookies: [
+      { name: "centralauth_Session", value: "abc123", domain: ".wikipedia.org", path: "/", secure: true, httpOnly: true },
+      { name: "wikiUserID", value: "42", domain: ".wikipedia.org", path: "/", secure: false, httpOnly: false },
+    ],
+    media: [
+      { name: "solar_system.jpg", bytes: 34567, url: "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Solar_system.jpg/320px-Solar_system.jpg" },
+      { name: "sun.jpg", bytes: 12345, url: "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2f/Sun.jpg/320px-Sun.jpg" },
+    ],
+    screenshot: "https://via.placeholder.com/1200x800.png?text=Wikipedia+Solar+System",
+  },
+  github: {
+    title: "GitHub · Change is constant. GitHub keeps you ahead. · GitHub",
+    url: "https://github.com/",
+    html: "<!doctype html><html><head><title>GitHub · Change is constant...</title></head><body>... (500 KB of HTML) ...</body></html>",
+    text: "GitHub · Change is constant. GitHub keeps you ahead. · GitHub\nSkip to content\nJoin us live\nGitHub Copilot Day 2026...",
+    links: [
+      { text: "Skip to content", href: "#start-of-content" },
+      { text: "Join us live", href: "/events/github-copilot-day/2026-12" },
+      { text: "Sign up", href: "/signup" },
+    ],
+    scripts: ["https://github.githubassets.com/assets/framework-..."],
+    images: [
+      { src: "https://github.githubassets.com/assets/platform-025c223913033b6d.webp", alt: "" },
+      { src: "https://github.githubassets.com/assets/copilot-200a1ebea10c78ed.webp", alt: "" },
+    ],
+    videos: [
+      { src: "https://github.githubassets.com/assets/hero-light-402fcc3b21efb4cd.mp4", poster: "" },
+      { src: "https://videos.ctfassets.net/8aevphvgewt8/2JnqcWo7XnsQEtzWTW5lGu/3c0f537b6d0be0a46609467369fc7b66/copilot-fusion-light-av1-crf60.mp4", poster: "" },
+    ],
+    audios: [],
+    forms: [{ action: "/session", method: "POST", id: "login" }],
+    cookies: [
+      { name: "user_session", value: "def456", domain: ".github.com", path: "/", secure: true, httpOnly: true },
+      { name: "_ga", value: "GA1.2.789", domain: ".github.com", path: "/", secure: false, httpOnly: false },
+    ],
+    media: [
+      { name: "hero-light.mp4", bytes: 4567890, url: "https://github.githubassets.com/assets/hero-light-402fcc3b21efb4cd.mp4" },
+      { name: "platform.webp", bytes: 2858, url: "https://github.githubassets.com/assets/platform-025c223913033b6d.webp" },
+      { name: "copilot.webp", bytes: 3486, url: "https://github.githubassets.com/assets/copilot-200a1ebea10c78ed.webp" },
+    ],
+    screenshot: "https://via.placeholder.com/1400x900.png?text=GitHub+Homepage",
+  },
+};
+
+function loadSim(key) {
+  currentSim = SIMS[key];
+  document.getElementById("demoOutput").textContent = `Loaded simulated site: ${currentSim.title}\nURL: ${currentSim.url}\n\nClick an action above to see simulated API output.`;
+}
+
+function esc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function formatJson(obj) {
+  return JSON.stringify(obj, null, 2);
+}
+
+function demoAction(action) {
+  if (!currentSim) {
+    document.getElementById("demoOutput").textContent = "Please choose a site first.";
+    return;
   }
-  output.textContent = `[${ts}] ${title}\n${body}\n\n${output.textContent}`;
-}
+  const s = currentSim;
+  let result;
 
-async function request(path, opts = {}) {
-  try {
-    const res = await fetch(BASE + path, {
-      method: opts.method || "GET",
-      headers: opts.body ? { "Content-Type": "application/json" } : {},
-      body: opts.body ? JSON.stringify(opts.body) : undefined,
-    });
-    const ct = res.headers.get("content-type") || "";
-    if (ct.includes("image/png")) {
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      log(path, `PNG image (${res.status}) — view in new tab: ${url}`);
-      return { ok: true, imageUrl: url };
-    }
-    const text = await res.text();
-    let parsed;
-    try { parsed = JSON.parse(text); } catch (e) { parsed = text; }
-    log(path, { status: res.status, body: parsed });
-    return { ok: res.ok, status: res.status, body: parsed };
-  } catch (err) {
-    log(path, err);
-    return { ok: false, error: err.message };
+  switch (action) {
+    case "page":
+      result = {
+        title: s.title,
+        url: s.url,
+        html_bytes: s.html.length,
+        text_bytes: s.text.length,
+        links: s.links.length,
+        scripts: s.scripts.length,
+        images: s.images.length,
+        videos: s.videos.length,
+        audios: s.audios.length,
+        forms: s.forms.length,
+        cookies: s.cookies.length,
+      };
+      break;
+    case "eval":
+      result = { result: s.title };
+      break;
+    case "media":
+      result = {
+        downloaded: s.media.map(m => ({
+          src: m.url,
+          saved: `~/.lightbrowser/media/${m.name}`,
+          bytes: m.bytes,
+          content_type: m.url.endsWith(".mp4") ? "video/mp4" : m.url.endsWith(".webp") ? "image/webp" : "image/jpeg",
+        })),
+      };
+      break;
+    case "screenshot":
+      result = {
+        status: "screenshot captured",
+        media_type: "image/png",
+        bytes: 8212,
+        preview: s.screenshot,
+      };
+      break;
+    case "cookies":
+      result = { cookies: s.cookies };
+      break;
+    default:
+      result = { error: "unknown action" };
   }
+
+  document.getElementById("demoOutput").textContent = `> POST /api/${action}\n${formatJson(result)}`;
 }
 
-async function demoNavigate() {
-  const url = document.getElementById("demoUrl").value.trim() || "https://example.com";
-  await request("/api/navigate", { method: "POST", body: { url } });
-}
-
-async function demoPage() {
-  await request("/api/page");
-}
-
-async function demoScreenshot() {
-  const res = await request("/api/screenshot");
-  if (res.ok && res.imageUrl) {
-    const img = document.createElement("img");
-    img.src = res.imageUrl;
-    img.style.maxWidth = "100%";
-    img.style.border = "1px solid var(--border)";
-    img.style.borderRadius = "var(--radius)";
-    img.style.marginTop = "12px";
-    const wrapper = document.createElement("div");
-    wrapper.appendChild(img);
-    output.parentElement.insertBefore(wrapper, output.nextSibling);
-    URL.revokeObjectURL(res.imageUrl);
-  }
-}
-
-async function demoEval() {
-  const script = document.getElementById("demoJs").value.trim() || "document.title";
-  await request("/api/eval", { method: "POST", body: { script } });
-}
-
-async function demoMediaAll() {
-  await request("/api/media/download", { method: "POST", body: { url: null, all: true } });
-}
-
-async function demoMediaCache() {
-  await request("/api/media/cache");
-}
+// Initialize with the first site
+loadSim("example");

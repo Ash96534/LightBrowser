@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LightBrowser — Scriptable Web Browser with Full HTTP API</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+<div class="container">
+<h1>LightBrowser</h1>
+<p class="tagline">A minimal, fully scriptable browser. Every page detail exposed over HTTP — control it entirely from the CLI.</p>
+</div>
+</header>
+
+<nav class="site-nav">
+<div class="container">
+<a href="#features">Features</a>
+<a href="#api">API Reference</a>
+<a href="#demo">Live Demo</a>
+<a href="#install">Install & Run</a>
+<a href="https://github.com/Ash96534/LightBrowser" target="_blank">GitHub Repo</a>
+</div>
+</nav>
+
+<section class="hero">
+<div class="container">
+<h2>A browser you can drive from the terminal</h2>
+<p>LightBrowser is a PyQt6 WebEngine window with a FastAPI control API on <code>http://127.0.0.1:8765</code>. Navigate, run JavaScript, inspect the DOM, manage cookies and credentials, and download/cache media — all via REST endpoints, no Selenium or Playwright required.</p>
+<div class="hero-code">
+<pre><code># Navigate to a page
+curl -X POST http://127.0.0.1:8765/api/navigate \
+  -H "Content-Type: application/json" \
+  -d '{"url":"https://example.com"}'
+
+# See everything about the page
+curl http://127.0.0.1:8765/api/page
+
+# Run JavaScript in the page context
+curl -X POST http://127.0.0.1:8765/api/eval \
+  -d '{"script":"document.title"}'
+
+# Download all page media to local disk
+curl -X POST http://127.0.0.1:8765/api/media/download \
+  -d '{"all":true}'
+</code></pre>
+</div>
+</div>
+</section>
+
+<section id="features" class="features">
+<div class="container">
+<h2>Features</h2>
+<div class="grid">
+<div class="card">
+<h3>📄 Full Page Observation</h3>
+<p>A JavaScript bridge injects into every page and dumps title, URL, HTML, innerText, links, scripts, images, videos, audios, and forms back to Python. Nothing is hidden.</p>
+</div>
+<div class="card">
+<h3>🔐 Auth & Cookies</h3>
+<p>Persistent profile (cookies + disk cache survive restarts). HTTP Basic/Digest credentials stored per-host and injected via <code>authenticationRequired</code>. Cookie import/export in JSON and Netscape formats.</p>
+</div>
+<div class="card">
+<h3>🖼️ Media Caching</h3>
+<p>Capture images/video/audio from the DOM and download them to <code>~/.lightbrowser/media</code> using the browser's own cookies — so authed/session-gated media downloads correctly.</p>
+</div>
+<div class="card">
+<h3>🖥️ Headless Mode</h3>
+<p><code>--headless</code> flag runs Qt offscreen with no GUI window, perfect for CI and scripting.</p>
+</div>
+<div class="card">
+<h3>🌐 User-Agent & Viewport</h3>
+<p>Set the user-agent and viewport dimensions via API, applied to the Qt profile/view on the GUI thread (thread-safe).</p>
+</div>
+<div class="card">
+<h3>📸 Screenshot</h3>
+<p><code>GET /api/screenshot</code> returns a full-page PNG capture of the rendered page.</p>
+</div>
+<div class="card">
+<h3>📡 Console & Network Stream</h3>
+<p>Ring buffers (1000 entries) capture console messages and network events, exposed via <code>/api/console</code> and <code>/api/network</code>.</p>
+</div>
+<div class="card">
+<h3>💻 CLI Client</h3>
+<p><code>src/cli.py</code> lets you query page info, navigate, run JS, manage cookies/credentials, and download/list cached media from the terminal.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section id="api" class="api">
+<div class="container">
+<h2>API Reference</h2>
+<table>
+<thead>
+<tr><th>Endpoint</th><th>Method</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>/api/page</code></td><td>GET</td><td>Full page snapshot: title, url, html, text, links, scripts, images, videos, audios, forms, cookies</td></tr>
+<tr><td><code>/api/navigate</code></td><td>POST</td><td><code>{"url": "..."}</code> — navigate the browser to a URL</td></tr>
+<tr><td><code>/api/eval</code></td><td>POST</td><td><code>{"script": "..."}</code> — run arbitrary JavaScript in page context</td></tr>
+<tr><td><code>/api/screenshot</code></td><td>GET</td><td>Returns PNG image bytes of the rendered page</td></tr>
+<tr><td><code>/api/console</code></td><td>GET</td><td>Ring buffer of console messages</td></tr>
+<tr><td><code>/api/network</code></td><td>GET</td><td>Ring buffer of network/load events</td></tr>
+<tr><td><code>/api/auth/cookies</code></td><td>GET</td><td>List stored cookies</td></tr>
+<tr><td><code>/api/auth/cookies</code></td><td>POST</td><td>Set a cookie</td></tr>
+<tr><td><code>/api/auth/cookies/export</code></td><td>GET</td><td><code>?format=json</code> or <code>?format=netscape</code></td></tr>
+<tr><td><code>/api/auth/cookies/import</code></td><td>POST</td><td>Import cookies (JSON list or Netscape text)</td></tr>
+<tr><td><code>/api/auth/credentials</code></td><td>POST</td><td><code>{"host","user","pass"}</code> — Basic/Digest auth per host</td></tr>
+<tr><td><code>/api/browser/user-agent</code></td><td>POST</td><td><code>{"user_agent": "..."}</code></td></tr>
+<tr><td><code>/api/browser/viewport</code></td><td>POST</td><td><code>{"width": N, "height": N}</code></td></tr>
+<tr><td><code>/api/media/cache</code></td><td>GET</td><td>List cached media files</td></tr>
+<tr><td><code>/api/media/download</code></td><td>POST</td><td><code>{"url": "...", "all": true/false}</code></td></tr>
+<tr><td><code>/api/media/file/{name}</code></td><td>GET</td><td>Serve a cached media file</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section id="demo" class="demo">
+<div class="container">
+<h2>Live Demo</h2>
+<p>This demo talks to a running LightBrowser instance at <code>http://127.0.0.1:8765</code>. Start the browser locally (<code>python src/browser.py</code>), then use the controls below to drive it from your browser.</p>
+<div class="alert alert-info">
+💡 <strong>Note:</strong> GitHub Pages is static, so this demo can only talk to a LightBrowser instance running on <em>your</em> machine. If nothing is running at <code>127.0.0.1:8765</code>, the calls will fail — that's expected.
+</div>
+
+<div class="demo-controls">
+<div class="form-group">
+<label>URL</label>
+<input type="text" id="demoUrl" placeholder="https://example.com">
+</div>
+<div class="form-group">
+<button class="btn btn-primary" onclick="demoNavigate()">Navigate</button>
+<button class="btn" onclick="demoPage()">Get Page Info</button>
+<button class="btn" onclick="demoScreenshot()">Screenshot</button>
+</div>
+
+<div class="form-group">
+<label>JavaScript</label>
+<input type="text" id="demoJs" placeholder="document.title" value="document.title">
+<button class="btn" onclick="demoEval()">Eval JS</button>
+</div>
+
+<div class="form-group">
+<label>Download Media</label>
+<button class="btn" onclick="demoMediaAll()">Download All Page Media</button>
+<button class="btn" onclick="demoMediaCache()">List Media Cache</button>
+</div>
+
+<pre id="demoOutput" class="output">No calls yet. Start LightBrowser and click a button above.</pre>
+</div>
+</div>
+
+<section id="install" class="install">
+<div class="container">
+<h2>Install & Run</h2>
+<div class="install-steps">
+<div class="step">
+<h3>1. Clone</h3>
+<pre><code>git clone https://github.com/Ash96534/LightBrowser.git
+cd LightBrowser</code></pre>
+</div>
+<div class="step">
+<h3>2. Install</h3>
+<pre><code>pip install -r requirements.txt</code></pre>
+</div>
+<div class="step">
+<h3>3. Run</h3>
+<pre><code>python src/browser.py</code></pre>
+<p class="muted">API server starts at <code>http://127.0.0.1:8765</code>. Add <code>--headless</code> for offscreen mode.</p>
+</div>
+<div class="step">
+<h3>4. Drive from CLI</h3>
+<pre><code>python src/cli.py navigate https://example.com
+python src/cli.py page
+python src/cli.py media-download --all</code></pre>
+</div>
+</div>
+</div>
+
+<footer class="site-footer">
+<div class="container">
+<p>LightBrowser · <a href="https://github.com/Ash96534/LightBrowser" target="_blank">GitHub</a> · MIT License</p>
+</div>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

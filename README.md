@@ -2,7 +2,7 @@
 
 A minimal, fully scriptable web browser where **every page detail is exposed over an HTTP API** so you can inspect and drive it entirely from the CLI.
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-blue?style=for-the-badge)](https://ash96534.github.io/LightBrowser/)
+[![Simulated Demo](https://img.shields.io/badge/Simulated%20Demo-GitHub%20Pages-blue?style=for-the-badge)](https://ash96534.github.io/LightBrowser/)
 
 ## What was implemented
 

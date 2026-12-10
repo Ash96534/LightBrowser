@@ -186,16 +186,6 @@ Sites returning `html=0` (nasa.gov, reddit.com, stackoverflow.com, nytimes.com, 
 
 Data flow: CLI → HTTP API → FastAPI → PyQt6 WebEngine → Blink renders page → JS bridge dumps DOM → Python captures → API returns JSON to CLI.
 
-## Roadmap (completed)
-
-All roadmap items are implemented:
-
-- ✅ Headless mode flag (`--headless` → `QT_QPA_PLATFORM=offscreen`)
-- ✅ Console & network ring buffer (`GET /api/console`, `GET /api/network`)
-- ✅ Cookie import/export (JSON + Netscape formats)
-- ✅ User-agent & viewport API (`POST /api/browser/user-agent`, `POST /api/browser/viewport`)
-- ✅ Screenshot endpoint (`GET /api/screenshot`, Qt fallback)
-
 ## License
 
 MIT License. See `LICENSE` for details.

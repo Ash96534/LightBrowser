@@ -16,6 +16,10 @@ from browser import LightBrowser, run_api  # noqa: E402
 
 import requests  # noqa: E402
 
+# keep references so the QApplication / LightBrowser created in tests stay
+# alive for the process lifetime (main() reuses QApplication.instance())
+_keepalive: list = []
+
 
 def test_start_browser_headless_sets_offscreen() -> None:
     """start_browser(headless=True) sets QT_QPA_PLATFORM=offscreen before
@@ -53,8 +57,23 @@ def test_start_browser_headless_sets_offscreen() -> None:
     print("PASS: unit test start_browser(headless=...) env handling")
 
 
+def test_console_network_buffers_start_empty() -> None:
+    """LightBrowser exposes console_buffer and network_buffer, both starting
+    empty (ring buffer, max 1000 entries)."""
+    qapp = QApplication.instance() or QApplication(sys.argv)
+    browser = LightBrowser()
+    assert hasattr(browser, "console_buffer"), "missing console_buffer attribute"
+    assert hasattr(browser, "network_buffer"), "missing network_buffer attribute"
+    assert browser.console_buffer == [], "console_buffer must start empty"
+    assert browser.network_buffer == [], "network_buffer must start empty"
+    print("PASS: console_buffer and network_buffer exist and start empty")
+    # keep alive: main() reuses QApplication.instance() after this test
+    _keepalive.extend([qapp, browser])
+
+
 def main() -> None:
     test_start_browser_headless_sets_offscreen()
+    test_console_network_buffers_start_empty()
     qapp = QApplication.instance() or QApplication(sys.argv)
     browser = LightBrowser()
     bmod._browser = browser
@@ -124,6 +143,17 @@ def main() -> None:
     cache = r.json()
     print("media cache after download:", r.status_code, json.dumps(cache, indent=2))
     assert len(cache["media"]) >= 1, "media cache not populated"
+
+    # /api/console and /api/network ring buffer endpoints
+    r = requests.get("http://127.0.0.1:8766/api/console", timeout=10)
+    assert r.status_code == 200, r.status_code
+    assert isinstance(r.json().get("console"), list), "console payload not a list"
+    print("console endpoint:", r.status_code, "entries:", len(r.json()["console"]))
+
+    r = requests.get("http://127.0.0.1:8766/api/network", timeout=10)
+    assert r.status_code == 200, r.status_code
+    assert isinstance(r.json().get("network"), list), "network payload not a list"
+    print("network endpoint:", r.status_code, "entries:", len(r.json()["network"]))
 
     print("PASS: page, cookies, credentials, media cache + download all work via API")
 

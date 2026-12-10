@@ -49,6 +49,10 @@ for d in (APP_DIR, CACHE_DIR, MEDIA_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
 
+# ring buffer size for console / network event capture
+RING_BUFFER_MAX_SIZE = 1000
+
+
 def sanitize_filename(url: str, default: str = "media") -> str:
     name = Path(url.split("?")[0]).name or default
     name = re.sub(r"[^A-Za-z0-9._-]", "_", name)
@@ -192,6 +196,28 @@ BRIDGE_JS = r"""
 """
 
 
+class _LightBrowserPage(QWebEnginePage):
+    """QWebEnginePage subclass that routes console messages into the
+    browser's ring buffer.
+
+    Note: this PyQt6 build exposes the Qt5-style virtual method
+    ``javaScriptConsoleMessage(level, message, lineNumber, sourceID)``
+    rather than the ``consoleMessageAdded`` signal named in the task
+    brief, so we intercept console output by overriding that virtual
+    method. The buffer shape (``{level, message, line, source}``) is
+    identical either way.
+    """
+
+    def __init__(
+        self, profile: QWebEngineProfile, parent, browser: "LightBrowser"
+    ) -> None:
+        super().__init__(profile, parent)
+        self._browser = browser
+
+    def javaScriptConsoleMessage(self, level, message, line_number, source_id) -> None:
+        self._browser._on_console_message(level, message, line_number, source_id)
+
+
 class LightBrowser(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
@@ -224,13 +250,18 @@ class LightBrowser(QMainWindow):
         self._sync_session_cookies()
 
         self.view = QWebEngineView(self)
-        self.view.setPage(QWebEnginePage(self.profile, self.view))
+        self.view.setPage(_LightBrowserPage(self.profile, self.view, self))
         self.setCentralWidget(self.view)
         self.page: QWebEnginePage = self.view.page()
+
+        # console + network ring buffers (Task 2)
+        self.console_buffer: list[dict[str, Any]] = []
+        self.network_buffer: list[dict[str, Any]] = []
 
         self.page.titleChanged.connect(self._on_title)
         self.page.urlChanged.connect(self._on_url)
         self.page.authenticationRequired.connect(self._on_auth_required)
+        self.page.loadStarted.connect(self._on_load_started)
         self.profile.downloadRequested.connect(self._on_download_requested)
         self.view.loadFinished.connect(self._on_load_finished)
 
@@ -297,10 +328,46 @@ class LightBrowser(QMainWindow):
     def _on_url(self, url: QUrl) -> None:
         self.page_info["url"] = url.toString()
 
+    # ---- console / network ring buffer (Task 2) ----
+    def _trim_ring_buffer(self, buffer: list[Any]) -> None:
+        """Drop oldest entries once the buffer exceeds the max size."""
+        if len(buffer) > RING_BUFFER_MAX_SIZE:
+            del buffer[: len(buffer) - RING_BUFFER_MAX_SIZE]
+
+    def _on_console_message(self, level, message, line, source_id) -> None:
+        # this PyQt6 build exposes the Qt5-style javaScriptConsoleMessage
+        # signal: (JavaScriptConsoleMessageLevel, str, int, str)
+        level_name = getattr(level, "name", str(level))
+        self.console_buffer.append(
+            {
+                "level": level_name,
+                "message": str(message),
+                "line": int(line),
+                "source": str(source_id),
+            }
+        )
+        self._trim_ring_buffer(self.console_buffer)
+
+    def _on_load_started(self) -> None:
+        self._network_event("load_started", None)
+
+    def _network_event(self, event_type: str, status: int | None) -> None:
+        self.network_buffer.append(
+            {
+                "type": event_type,
+                "url": self.page.url().toString(),
+                "status": status,
+                "timestamp": time.time(),
+            }
+        )
+        self._trim_ring_buffer(self.network_buffer)
+
     def _on_load_finished(self, ok: bool) -> None:
         if not ok:
             self.page_info["errors"].append({"stage": "load", "ok": False})
+            self._network_event("load_finished", 0)
             return
+        self._network_event("load_finished", 200)
         # inject bridge into live JS context, then dump DOM
         self.page.runJavaScript(BRIDGE_JS, lambda _: self._dump_dom())
 
@@ -432,6 +499,20 @@ def get_page() -> JSONResponse:
     if _browser is None:
         return JSONResponse({"error": "browser not started"}, status_code=503)
     return JSONResponse(_browser.page_info)
+
+
+@app.get("/api/console")
+def get_console() -> JSONResponse:
+    if _browser is None:
+        return JSONResponse({"error": "browser not started"}, status_code=503)
+    return JSONResponse({"console": _browser.console_buffer})
+
+
+@app.get("/api/network")
+def get_network() -> JSONResponse:
+    if _browser is None:
+        return JSONResponse({"error": "browser not started"}, status_code=503)
+    return JSONResponse({"network": _browser.network_buffer})
 
 
 @app.post("/api/navigate")

@@ -42,12 +42,17 @@ LightBrowser/
 ├── README.md                  # This file
 ├── requirements.txt           # PyQt6, FastAPI, uvicorn
 ├── LICENSE
+├── docs/                      # GitHub Pages site (served from /docs on main)
+│   ├── index.html             # Simulated demo landing page
+│   ├── style.css              # Styles
+│   ├── app.js                 # Simulated demo logic
+│   └── .nojekyll
 ├── src/
-│   ├── browser.py             # Browser window + FastAPI control API
-│   └── cli.py                 # Command-line client
+│   ├── browser.py             # Browser window + FastAPI control API (~800 lines)
+│   └── cli.py                 # Command-line client (~130 lines)
 ├── test_headless.py           # Headless verification test
 ├── test_12sites.py            # 12-site batch test (manifest + per-site media folders)
-└── test_results/
+└── test_results/              # (generated at run time, gitignored)
     ├── manifest.json          # Machine-readable results per site
     ├── SUMMARY.md             # Human-readable table of results
     └── site_XX_host/          # Downloaded media per site, ready for inspection
@@ -90,6 +95,17 @@ python src/cli.py media-cache
 # Download one URL or all media from the current page
 python src/cli.py media-download https://example.com/image.png
 python src/cli.py media-download --all
+
+# Run headless (no GUI window)
+python src/browser.py --headless
+```
+
+Equivalent with `curl`:
+
+```bash
+curl http://127.0.0.1:8765/api/page
+curl -X POST http://127.0.0.1:8765/api/navigate -H "Content-Type: application/json" -d '{"url":"https://example.com"}'
+curl -X POST http://127.0.0.1:8765/api/eval -H "Content-Type: application/json" -d '{"script":"document.title"}'
 ```
 
 ## API reference
@@ -99,16 +115,31 @@ python src/cli.py media-download --all
 | `/api/page` | GET | — | Full page snapshot: title, url, html, text, links, scripts, images, videos, audios, forms, cookies |
 | `/api/navigate` | POST | `{"url": "..."}` | Navigate the browser to a URL |
 | `/api/eval` | POST | `{"script": "..."}` | Run arbitrary JavaScript in page context, return result |
+| `/api/screenshot` | GET | — | Returns PNG image bytes of the rendered page |
+| `/api/console` | GET | — | Ring buffer of console messages |
+| `/api/network` | GET | — | Ring buffer of network/load events |
 | `/api/auth/cookies` | GET | — | List stored cookies |
 | `/api/auth/cookies` | POST | `{"name","value","domain","path","secure","httpOnly"}` | Set a cookie |
+| `/api/auth/cookies/export` | GET | `?format=json\|netscape` | Export cookies (JSON list or Netscape text) |
+| `/api/auth/cookies/import` | POST | JSON list or Netscape text | Import cookies |
 | `/api/auth/credentials` | POST | `{"host","user","pass"}` | Save Basic/Digest credentials for a host |
+| `/api/browser/user-agent` | POST | `{"user_agent": "..."}` | Set the browser user-agent |
+| `/api/browser/viewport` | POST | `{"width": N, "height": N}` | Set the viewport dimensions |
 | `/api/media/cache` | GET | — | List cached media files |
 | `/api/media/download` | POST | `{"url": "...", "all": true/false}` | Download one URL or all page media using browser cookies |
 | `/api/media/file/{name}` | GET | — | Serve a cached media file |
 
+## Simulated demo (GitHub Pages)
+
+A **simulated demo** is hosted at https://ash96534.github.io/LightBrowser/.
+
+⚠️ **This is not a live browser.** GitHub Pages is static hosting — it cannot run PyQt6, FastAPI, or uvicorn, and it cannot connect to `http://127.0.0.1:8765` on your machine. The demo shows realistic example output for three preset sites (Example Domain, Wikipedia — Solar System, GitHub) across five actions (Page Info, Eval JS, Download Media, Screenshot, List Cookies). It is a showcase of what the real API returns, not a working browser.
+
+To use the real browser, clone the repo and run `python src/browser.py` locally.
+
 ## 12-site batch test results
 
-`test_12sites.py` loaded 12 media-rich sites and downloaded all captured media per site. Results live in `test_results/`.
+`test_12sites.py` loaded 12 media-rich sites and downloaded all captured media per site. Results live in `test_results/` (generated at run time, gitignored).
 
 | # | Host | HTML (B) | Img | Vid | Aud | Scripts | Media Saved | Media Failed |
 |---|------|----------|-----|-----|-----|---------|-------------|--------------|
@@ -127,13 +158,43 @@ python src/cli.py media-download --all
 
 Sites returning `html=0` (nasa.gov, reddit.com, stackoverflow.com, nytimes.com, theguardian.com) failed to render in headless offscreen mode — typical bot-detection / JS-heavy behavior. Media-rich sites that loaded successfully had all their images and videos downloaded into `test_results/site_XX_host/` for manual corruption/artifact inspection.
 
-## Roadmap
+## Architecture
 
-- Headless mode flag (run without showing the GUI window)
-- Console message and network request streaming over the API
-- Cookie import/export (Netscape / JSON formats)
-- User-agent and viewport control via API
-- Screenshot endpoint
+```
+┌─────────────────┐
+│   User / CLI    │  python src/cli.py [page|navigate|eval|...]
+└────────┬────────┘
+         │ HTTP (localhost:8765)
+┌────────▼────────┐
+│   FastAPI +     │  src/browser.py — control plane
+│   uvicorn       │
+└────────┬────────┘
+         │ Qt signals / runJavaScript
+┌────────▼────────┐
+│  LightBrowser   │  QMainWindow + QWebEngineView
+│  (PyQt6)        │  ─ persistent profile (cookies + disk cache)
+│                 │  ─ CookieJar mirror (Qt <-> requests)
+│                 │  ─ ring buffers (console, network)
+│                 │  ─ screenshot cache
+└────────┬────────┘
+         │ QWebEnginePage
+┌────────▼────────┐
+│  Blink engine   │  Chromium rendering via QtWebEngine
+│  (QtWebEngine)  │  ─ JS bridge: window.__lightbridge.dump()
+└─────────────────┘
+```
+
+Data flow: CLI → HTTP API → FastAPI → PyQt6 WebEngine → Blink renders page → JS bridge dumps DOM → Python captures → API returns JSON to CLI.
+
+## Roadmap (completed)
+
+All roadmap items are implemented:
+
+- ✅ Headless mode flag (`--headless` → `QT_QPA_PLATFORM=offscreen`)
+- ✅ Console & network ring buffer (`GET /api/console`, `GET /api/network`)
+- ✅ Cookie import/export (JSON + Netscape formats)
+- ✅ User-agent & viewport API (`POST /api/browser/user-agent`, `POST /api/browser/viewport`)
+- ✅ Screenshot endpoint (`GET /api/screenshot`, Qt fallback)
 
 ## License
 

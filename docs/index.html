@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>LightBrowser — Scriptable Web Browser with Full HTTP API</title>
+<title>LightBrowser — Simulated Demo</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -121,14 +121,15 @@ curl -X POST http://127.0.0.1:8765/api/media/download \
 <section id="demo" class="demo">
 <div class="container">
 <h2>Simulated Demo</h2>
-<p>This is a <strong>simulated demo</strong>. GitHub Pages is static and cannot run a real LightBrowser instance or connect to <code>http://127.0.0.1:8765</code>. The outputs below are realistic examples of what the real API returns. To use the actual browser, run <code>python src/browser.py</code> locally.</p>
 <div class="alert alert-sim">
-⚠️ <strong>SIMULATED DEMO</strong> — Not connected to a real browser. Outputs are example data only.
+⚠️ <strong>SIMULATED DEMO</strong> — Not connected to a real browser. GitHub Pages is static hosting and cannot run PyQt6, FastAPI, or uvicorn. It also cannot connect to <code>http://127.0.0.1:8765</code> on your machine. The outputs below are realistic examples of what the real API returns. To use the actual browser, run <code>python src/browser.py</code> locally.
 </div>
 
+<p class="demo-note">Choose a simulated site, then click an action to see example API output.</p>
+
 <div class="sim-choices">
-<label class="choice-label">Choose a simulated site:</label>
-<button class="btn choice-btn" onclick="loadSim('example')">Example Domain</button>
+<label class="choice-label">Simulated site:</label>
+<button class="btn choice-btn active" onclick="loadSim('example')">Example Domain</button>
 <button class="btn choice-btn" onclick="loadSim('wikipedia')">Wikipedia — Solar System</button>
 <button class="btn choice-btn" onclick="loadSim('github')">GitHub</button>
 </div>
@@ -139,6 +140,11 @@ curl -X POST http://127.0.0.1:8765/api/media/download \
 <button class="btn" onclick="demoAction('media')">Download All Media</button>
 <button class="btn" onclick="demoAction('screenshot')">Screenshot</button>
 <button class="btn" onclick="demoAction('cookies')">List Cookies</button>
+</div>
+
+<div class="curl-example" id="curlExample">
+<p class="curl-label">Equivalent real curl command:</p>
+<pre><code id="curlCode">curl http://127.0.0.1:8765/api/page</code></pre>
 </div>
 
 <pre id="demoOutput" class="output">Select a site, then click an action to see the simulated API output.</pre>

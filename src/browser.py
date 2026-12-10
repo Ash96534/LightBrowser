@@ -22,9 +22,9 @@ from typing import Any
 
 import requests
 import uvicorn
-from fastapi import FastAPI
-from fastapi.responses import JSONResponse, FileResponse
-from PyQt6.QtCore import QUrl
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, FileResponse, PlainTextResponse
+from PyQt6.QtCore import QTimer, QUrl
 from PyQt6.QtNetwork import QAuthenticator, QNetworkCookie
 from PyQt6.QtWebEngineCore import (
     QWebEngineCookieStore,
@@ -95,15 +95,25 @@ class CookieJar:
             "secure": bool(item.get("secure", False)),
             "httpOnly": bool(item.get("httpOnly", False)),
         }
-        # also push into Qt's persistent store
-        cookie = QNetworkCookie()
-        cookie.setName(item.get("name", "").encode())
-        cookie.setValue(item.get("value", "").encode())
-        cookie.setDomain(item.get("domain", "").encode())
-        cookie.setPath(item.get("path", "/").encode())
-        cookie.setSecure(bool(item.get("secure", False)))
-        cookie.setHttpOnly(bool(item.get("httpOnly", False)))
-        self.store.setCookie(cookie)
+        # push into Qt's persistent store on the GUI thread (QWebEngine
+        # cookie-store calls crash WebEngine when made from the FastAPI
+        # worker thread once a page has loaded); the Python mirror above is
+        # updated synchronously so ``to_dict_list``/export see it at once.
+        QTimer.singleShot(0, lambda: self._push_cookie_to_qt(item))
+
+    def _push_cookie_to_qt(self, item: dict[str, Any]) -> None:
+        """Push one cookie into Qt's store (runs on the GUI thread)."""
+        try:
+            cookie = QNetworkCookie()
+            cookie.setName(item.get("name", "").encode())
+            cookie.setValue(item.get("value", "").encode())
+            cookie.setDomain(item.get("domain", ""))
+            cookie.setPath(item.get("path", "/"))
+            cookie.setSecure(bool(item.get("secure", False)))
+            cookie.setHttpOnly(bool(item.get("httpOnly", False)))
+            self.store.setCookie(cookie)
+        except Exception:  # pragma: no cover - defensive (store may be gone)
+            pass
 
     def load_json(self) -> None:
         if not COOKIES_FILE.exists():
@@ -138,15 +148,55 @@ class CookieJar:
         except Exception as exc:  # pragma: no cover - defensive
             print("cookie save failed:", exc)
 
-    def set_cookie(self, item: dict[str, Any]) -> None:
-        cookie = QNetworkCookie()
-        cookie.setName(item.get("name", "").encode())
-        cookie.setValue(item.get("value", "").encode())
-        cookie.setDomain(item.get("domain", "").encode())
-        cookie.setPath(item.get("path", "/").encode())
-        cookie.setSecure(bool(item.get("secure", False)))
-        cookie.setHttpOnly(bool(item.get("httpOnly", False)))
-        self.store.setCookie(cookie)
+
+# --------------------------------------------------------------------------- #
+# Netscape cookie file helpers
+# --------------------------------------------------------------------------- #
+NETSCAPE_HEADER = "# Netscape HTTP Cookie File"
+
+
+def _cookie_to_netscape(item: dict[str, Any]) -> str:
+    """Render one cookie dict as a single Netscape cookie-file line.
+
+    Fields (tab-separated): domain, flag, path, secure, expires, name, value.
+    ``expires`` is 0 for session cookies (this jar does not track expiry).
+    """
+    domain = str(item.get("domain", ""))
+    flag = "TRUE" if domain.startswith(".") else "FALSE"
+    path = str(item.get("path", "/"))
+    secure = "TRUE" if bool(item.get("secure", False)) else "FALSE"
+    try:
+        expires = int(item.get("expires", 0) or 0)
+    except (TypeError, ValueError):
+        expires = 0
+    name = str(item.get("name", ""))
+    value = str(item.get("value", ""))
+    return "\t".join([domain, flag, path, secure, str(expires), name, value])
+
+
+def _parse_netscape(text: str) -> list[dict[str, Any]]:
+    """Parse Netscape cookie-file text back into a list of cookie dicts."""
+    items: list[dict[str, Any]] = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) < 7:
+            continue
+        domain, flag, path, secure, expires, name, value = parts[:7]
+        items.append(
+            {
+                "name": name,
+                "value": value,
+                "domain": domain,
+                "path": path,
+                "secure": secure.strip().upper() == "TRUE",
+                "httpOnly": False,
+                "expires": expires,
+            }
+        )
+    return items
 
 
 # --------------------------------------------------------------------------- #
@@ -548,13 +598,73 @@ def auth_cookies() -> JSONResponse:
 
 
 @app.post("/api/auth/cookies")
-def set_cookie(payload: dict[str, str]) -> JSONResponse:
+def set_cookie(payload: dict[str, Any]) -> JSONResponse:
     if _browser is None:
         return JSONResponse({"error": "browser not started"}, status_code=503)
     _browser.jar.set_cookie(payload)
     _browser.jar.save_json()
     _browser._sync_session_cookies()
     return JSONResponse({"status": "cookie set"})
+
+
+@app.get("/api/auth/cookies/export")
+def export_cookies(format: str = "json") -> JSONResponse:
+    if _browser is None:
+        return JSONResponse({"error": "browser not started"}, status_code=503)
+    cookies = _browser.jar.to_dict_list()
+    if format == "netscape":
+        lines = [NETSCAPE_HEADER]
+        lines.extend(_cookie_to_netscape(c) for c in cookies)
+        body = "\n".join(lines) + "\n"
+        return PlainTextResponse(body, media_type="text/plain; charset=utf-8")
+    # default: JSON list
+    data = [
+        {
+            "name": c.get("name", ""),
+            "value": c.get("value", ""),
+            "domain": c.get("domain", ""),
+            "path": c.get("path", "/"),
+            "secure": bool(c.get("secure", False)),
+            "httpOnly": bool(c.get("httpOnly", False)),
+            "session": bool(c.get("session", True)),
+        }
+        for c in cookies
+    ]
+    return JSONResponse(data)
+
+
+@app.post("/api/auth/cookies/import")
+async def import_cookies(request: Request) -> JSONResponse:
+    if _browser is None:
+        return JSONResponse({"error": "browser not started"}, status_code=503)
+    body = await request.body()
+    text = body.decode("utf-8").strip()
+    if not text:
+        return JSONResponse({"error": "empty body"}, status_code=400)
+    # Accept either a JSON body (list of cookie dicts, or a JSON-encoded
+    # Netscape string) or raw Netscape cookie-file text.
+    items: list[dict[str, Any]] = []
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError:
+        payload = None
+    if isinstance(payload, list):
+        items = [dict(item) for item in payload if isinstance(item, dict)]
+    elif isinstance(payload, str):
+        items = _parse_netscape(payload)
+    elif payload is None:
+        # not JSON -> treat the raw body as Netscape cookie-file text
+        items = _parse_netscape(text)
+    else:
+        return JSONResponse(
+            {"error": "expected a list of cookie dicts or Netscape text"},
+            status_code=400,
+        )
+    for item in items:
+        _browser.jar.set_cookie(item)
+    _browser.jar.save_json()
+    _browser._sync_session_cookies()
+    return JSONResponse({"status": "cookies imported", "count": len(items)})
 
 
 @app.post("/api/auth/credentials")

@@ -112,6 +112,79 @@ def main() -> None:
     r = requests.get("http://127.0.0.1:8766/api/auth/cookies", timeout=10)
     print("cookies endpoint:", r.status_code, r.json())
 
+    # ---- cookie import/export (Task 3) ----
+    # set a cookie, then export in Netscape + JSON formats
+    r = requests.post(
+        "http://127.0.0.1:8766/api/auth/cookies",
+        json={
+            "name": "test_cookie",
+            "value": "test_value",
+            "domain": "example.com",
+            "path": "/",
+            "secure": False,
+            "httpOnly": True,
+        },
+        timeout=10,
+    )
+    assert r.status_code == 200, r.status_code
+
+    r = requests.get(
+        "http://127.0.0.1:8766/api/auth/cookies/export?format=netscape", timeout=10
+    )
+    assert r.status_code == 200, r.status_code
+    assert r.text.startswith("# Netscape HTTP Cookie File"), r.text
+    assert "test_cookie" in r.text and "test_value" in r.text, r.text
+    print("netscape export:", r.text.strip())
+
+    r = requests.get(
+        "http://127.0.0.1:8766/api/auth/cookies/export?format=json", timeout=10
+    )
+    assert r.status_code == 200, r.status_code
+    cookies = r.json()
+    assert isinstance(cookies, list), cookies
+    assert any(c.get("name") == "test_cookie" for c in cookies), cookies
+    print("json export:", cookies)
+
+    # import a cookie via JSON body (list of cookie dicts)
+    r = requests.post(
+        "http://127.0.0.1:8766/api/auth/cookies/import",
+        json=[
+            {
+                "name": "imported_cookie",
+                "value": "imported_value",
+                "domain": "example.com",
+                "path": "/",
+                "secure": False,
+                "httpOnly": False,
+            }
+        ],
+        timeout=10,
+    )
+    assert r.status_code == 200, r.status_code
+
+    # import Netscape text
+    netscape_text = (
+        "# Netscape HTTP Cookie File\n"
+        "example.com\tFALSE\t/\tFALSE\t0\tnetscape_imported\tnetscape_value\n"
+    )
+    r = requests.post(
+        "http://127.0.0.1:8766/api/auth/cookies/import",
+        data=netscape_text,
+        headers={"Content-Type": "text/plain"},
+        timeout=10,
+    )
+    assert r.status_code == 200, r.status_code
+
+    # re-export Netscape and confirm both imported cookies are present
+    r = requests.get(
+        "http://127.0.0.1:8766/api/auth/cookies/export?format=netscape", timeout=10
+    )
+    assert r.status_code == 200, r.status_code
+    assert "imported_cookie" in r.text and "imported_value" in r.text, r.text
+    assert "netscape_imported" in r.text and "netscape_value" in r.text, r.text
+
+    print("PASS: cookie import/export (JSON + Netscape)")
+
     # /api/auth/credentials
     r = requests.post(
         "http://127.0.0.1:8766/api/auth/credentials",

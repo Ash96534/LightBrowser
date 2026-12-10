@@ -24,7 +24,7 @@ import requests
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, FileResponse, PlainTextResponse
-from PyQt6.QtCore import QTimer, QUrl
+from PyQt6.QtCore import Q_ARG, QMetaObject, QTimer, QUrl, Qt, pyqtSlot
 from PyQt6.QtNetwork import QAuthenticator, QNetworkCookie
 from PyQt6.QtWebEngineCore import (
     QWebEngineCookieStore,
@@ -456,6 +456,20 @@ class LightBrowser(QMainWindow):
         self.page.runJavaScript(script, lambda r: holder.append(r))
         return holder
 
+    # ---- user-agent / viewport (Task 4) ----
+    # These slots run on the GUI thread. QWebEngineProfile.setHttpUserAgent
+    # and QWebEngineView.resize are thread-affine (Chrome_UIThread only), so
+    # the FastAPI handlers -- which run on the uvicorn worker thread -- must
+    # not call them directly. They are invoked through these slots via a
+    # queued connection instead (see the /api/browser/* handlers below).
+    @pyqtSlot(str)
+    def _api_set_user_agent(self, value: str) -> None:
+        self.profile.setHttpUserAgent(value)
+
+    @pyqtSlot(int, int)
+    def _api_set_viewport(self, width: int, height: int) -> None:
+        self.view.resize(width, height)
+
     # ---- media cache ----
     def _resolve_url(self, src: str) -> str | None:
         try:
@@ -588,6 +602,39 @@ async def eval_js(payload: dict[str, str]) -> JSONResponse:
     _browser.page.runJavaScript(script, callback)
     result = await future
     return JSONResponse({"result": result})
+
+
+@app.post("/api/browser/user-agent")
+def set_user_agent(payload: dict[str, str]) -> JSONResponse:
+    if _browser is None:
+        return JSONResponse({"error": "browser not started"}, status_code=503)
+    user_agent = payload.get("user_agent", "")
+    # Marshal onto the GUI thread via a queued connection; fire and forget so
+    # the handler never blocks while the GUI thread is waiting on this very
+    # HTTP response (the caller is expected to pump the event loop).
+    QMetaObject.invokeMethod(
+        _browser,
+        "_api_set_user_agent",
+        Qt.ConnectionType.QueuedConnection,
+        Q_ARG(str, user_agent),
+    )
+    return JSONResponse({"status": "user-agent set", "user_agent": user_agent})
+
+
+@app.post("/api/browser/viewport")
+def set_viewport(payload: dict[str, int]) -> JSONResponse:
+    if _browser is None:
+        return JSONResponse({"error": "browser not started"}, status_code=503)
+    width = int(payload.get("width", 0))
+    height = int(payload.get("height", 0))
+    QMetaObject.invokeMethod(
+        _browser,
+        "_api_set_viewport",
+        Qt.ConnectionType.QueuedConnection,
+        Q_ARG(int, width),
+        Q_ARG(int, height),
+    )
+    return JSONResponse({"status": "viewport set", "width": width, "height": height})
 
 
 @app.get("/api/auth/cookies")

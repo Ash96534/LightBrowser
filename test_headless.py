@@ -228,6 +228,45 @@ def main() -> None:
     assert isinstance(r.json().get("network"), list), "network payload not a list"
     print("network endpoint:", r.status_code, "entries:", len(r.json()["network"]))
 
+    # ---- user-agent (Task 4) ----
+    ua = "Mozilla/5.0 (LightBrowser Task-4 Test)"
+    r = requests.post(
+        "http://127.0.0.1:8766/api/browser/user-agent",
+        json={"user_agent": ua},
+        timeout=10,
+    )
+    assert r.status_code == 200, r.status_code
+    # the handler applies the change on the GUI thread via a queued
+    # connection; pump the event loop until the profile reflects it
+    deadline = time.time() + 5
+    while time.time() < deadline and browser.profile.httpUserAgent() != ua:
+        qapp.processEvents()
+        time.sleep(0.05)
+    assert browser.profile.httpUserAgent() == ua, (
+        "profile user-agent not applied: " + browser.profile.httpUserAgent()
+    )
+    print("user-agent set:", browser.profile.httpUserAgent())
+
+    # ---- viewport (Task 4) ----
+    r = requests.post(
+        "http://127.0.0.1:8766/api/browser/viewport",
+        json={"width": 1280, "height": 720},
+        timeout=10,
+    )
+    assert r.status_code == 200, r.status_code
+    deadline = time.time() + 5
+    while time.time() < deadline and not (
+        browser.view.size().width() == 1280
+        and browser.view.size().height() == 720
+    ):
+        qapp.processEvents()
+        time.sleep(0.05)
+    size = browser.view.size()
+    assert size.width() == 1280 and size.height() == 720, (
+        "viewport not resized: %dx%d" % (size.width(), size.height())
+    )
+    print("viewport size:", size.width(), size.height())
+
     print("PASS: page, cookies, credentials, media cache + download all work via API")
 
 

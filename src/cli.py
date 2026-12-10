@@ -5,6 +5,8 @@ Usage:
   python src/cli.py eval 'document.title'
   python src/cli.py cookies
   python src/cli.py credentials example.com user pass
+  python src/cli.py user-agent "Mozilla/5.0 ..."
+  python src/cli.py viewport 1280 720
   python src/cli.py media-cache
   python src/cli.py media-download [url] [--all]
   python src/cli.py media-file <name>
@@ -48,6 +50,21 @@ def cmd_cookies() -> None:
     print(json.dumps(_get("/api/auth/cookies"), indent=2, ensure_ascii=False))
 
 
+def cmd_user_agent(user_agent: str) -> None:
+    print(json.dumps(_post("/api/browser/user-agent", {"user_agent": user_agent}), indent=2))
+
+
+def cmd_viewport(args: list[str]) -> None:
+    if len(args) < 2:
+        print("Usage: python src/cli.py viewport <width> <height>")
+        sys.exit(2)
+    width, height = int(args[0]), int(args[1])
+    print(json.dumps(
+        _post("/api/browser/viewport", {"width": width, "height": height}),
+        indent=2,
+    ))
+
+
 def cmd_credentials(args: list[str]) -> None:
     if len(args) < 3:
         print("Usage: python src/cli.py credentials <host> <user> <pass>")
@@ -79,7 +96,7 @@ def cmd_media_file(name: str) -> None:
 def main() -> None:
     if len(sys.argv) < 2:
         print(
-            "Usage: python src/cli.py <page|navigate|eval|cookies|credentials|media-cache|media-download|media-file> [args]"
+            "Usage: python src/cli.py <page|navigate|eval|cookies|credentials|user-agent|viewport|media-cache|media-download|media-file> [args]"
         )
         sys.exit(2)
     cmd = sys.argv[1]
@@ -92,6 +109,10 @@ def main() -> None:
         cmd_eval(rest[0])
     elif cmd == "cookies":
         cmd_cookies()
+    elif cmd == "user-agent" and rest:
+        cmd_user_agent(rest[0])
+    elif cmd == "viewport" and len(rest) >= 2:
+        cmd_viewport(rest)
     elif cmd == "credentials":
         cmd_credentials(rest)
     elif cmd == "media-cache":

@@ -267,6 +267,16 @@ def main() -> None:
     )
     print("viewport size:", size.width(), size.height())
 
+    # ---- screenshot (Task 5) ----
+    r = requests.get("http://127.0.0.1:8766/api/screenshot", timeout=30)
+    assert r.status_code == 200, r.status_code
+    assert r.headers.get("content-type", "").startswith("image/png"), (
+        r.headers.get("content-type")
+    )
+    assert r.content.startswith(b"\x89PNG"), "response is not a PNG"
+    print("screenshot endpoint:", r.status_code, "bytes:", len(r.content))
+    print("PASS: screenshot endpoint returns PNG bytes")
+
     print("PASS: page, cookies, credentials, media cache + download all work via API")
 
 

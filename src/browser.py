@@ -23,9 +23,10 @@ from typing import Any
 import requests
 import uvicorn
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, FileResponse, PlainTextResponse
-from PyQt6.QtCore import Q_ARG, QMetaObject, QTimer, QUrl, Qt, pyqtSlot
+from fastapi.responses import JSONResponse, FileResponse, PlainTextResponse, Response
+from PyQt6.QtCore import Q_ARG, QBuffer, QIODevice, QMetaObject, QTimer, QUrl, Qt, pyqtSlot
 from PyQt6.QtNetwork import QAuthenticator, QNetworkCookie
+from PyQt6.QtGui import QImage
 from PyQt6.QtWebEngineCore import (
     QWebEngineCookieStore,
     QWebEngineDownloadRequest,
@@ -303,6 +304,7 @@ class LightBrowser(QMainWindow):
         self.view.setPage(_LightBrowserPage(self.profile, self.view, self))
         self.setCentralWidget(self.view)
         self.page: QWebEnginePage = self.view.page()
+        self._screenshot_bytes: bytes | None = None
 
         # console + network ring buffers (Task 2)
         self.console_buffer: list[dict[str, Any]] = []
@@ -431,6 +433,8 @@ class LightBrowser(QMainWindow):
         self.page_info["cookies"] = self.jar.to_dict_list()
         self._sync_session_cookies()
         self.jar.save_json()
+        # keep a fresh full-page screenshot (Qt fallback) after each load
+        self._capture_screenshot()
 
     # ---- public actions ----
     def navigate(self, url: str) -> None:
@@ -455,6 +459,22 @@ class LightBrowser(QMainWindow):
         holder: list[Any] = []
         self.page.runJavaScript(script, lambda r: holder.append(r))
         return holder
+
+    def _capture_screenshot(self) -> None:
+        """Capture a full-page screenshot on the GUI thread (Qt fallback).
+
+        QWebEnginePage in this Qt build does not expose ``toImage()``, so we
+        grab the view widget and encode the QPixmap as PNG. This runs on the
+        GUI thread because WebEngine/widget rendering is thread-affine; the
+        /api/screenshot handler serves the cached bytes instead of grabbing
+        cross-thread (which would crash or deadlock).
+        """
+        pixmap = self.view.grab()
+        image: QImage = pixmap.toImage()
+        buffer = QBuffer()
+        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+        image.save(buffer, "PNG")
+        self._screenshot_bytes = bytes(buffer.data())
 
     # ---- user-agent / viewport (Task 4) ----
     # These slots run on the GUI thread. QWebEngineProfile.setHttpUserAgent
@@ -563,6 +583,15 @@ def get_page() -> JSONResponse:
     if _browser is None:
         return JSONResponse({"error": "browser not started"}, status_code=503)
     return JSONResponse(_browser.page_info)
+
+
+@app.get("/api/screenshot")
+def screenshot() -> Response:
+    if _browser is None:
+        return JSONResponse({"error": "browser not started"}, status_code=503)
+    if _browser._screenshot_bytes is None:
+        return JSONResponse({"error": "screenshot not available"}, status_code=503)
+    return Response(_browser._screenshot_bytes, media_type="image/png")
 
 
 @app.get("/api/console")

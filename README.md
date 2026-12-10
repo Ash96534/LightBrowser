@@ -39,13 +39,13 @@ LightBrowser/
 ├── .gitignore                 # Python, runtime data, IDE, OS ignore rules
 ├── README.md                  # This file
 ├── requirements.txt           # PyQt6, FastAPI, uvicorn
-├── LICENSE                    # (add your preferred license)
+├── LICENSE
 ├── src/
 │   ├── browser.py             # Browser window + FastAPI control API
 │   └── cli.py                 # Command-line client
 ├── test_headless.py           # Headless verification test
 ├── test_12sites.py            # 12-site batch test (manifest + per-site media folders)
-└── test_results/              # (generated at run time, gitignored)
+└── test_results/
     ├── manifest.json          # Machine-readable results per site
     ├── SUMMARY.md             # Human-readable table of results
     └── site_XX_host/          # Downloaded media per site, ready for inspection
@@ -106,7 +106,7 @@ python src/cli.py media-download --all
 
 ## 12-site batch test results
 
-`test_12sites.py` loaded 12 media-rich sites and downloaded all captured media per site. Results live in `test_results/` (generated at run time, gitignored).
+`test_12sites.py` loaded 12 media-rich sites and downloaded all captured media per site. Results live in `test_results/`.
 
 | # | Host | HTML (B) | Img | Vid | Aud | Scripts | Media Saved | Media Failed |
 |---|------|----------|-----|-----|-----|---------|-------------|--------------|
@@ -135,4 +135,4 @@ Sites returning `html=0` (nasa.gov, reddit.com, stackoverflow.com, nytimes.com, 
 
 ## License
 
-Add your preferred license file (e.g., MIT, Apache-2.0) to `LICENSE`.
+MIT License. See `LICENSE` for details.

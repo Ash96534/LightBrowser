@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 import sys
-from urllib import request, error
+from urllib import request
 
 BASE = "http://127.0.0.1:8765"
 
@@ -88,15 +88,10 @@ def cmd_media_download(args: list[str]) -> None:
     print(json.dumps(_post("/api/media/download", {"url": url, "all": all_page}), indent=2, ensure_ascii=False))
 
 
-def cmd_media_file(name: str) -> None:
-    # just report where it lives; actual fetch is via GET /api/media/file/{name}
-    print(json.dumps({"path": str(__import__("pathlib").Path.home() / ".lightbrowser" / "media" / name)}, indent=2))
-
-
 def main() -> None:
     if len(sys.argv) < 2:
         print(
-            "Usage: python src/cli.py <page|navigate|eval|cookies|credentials|user-agent|viewport|media-cache|media-download|media-file> [args]"
+            "Usage: python src/cli.py <page|navigate|eval|cookies|credentials|user-agent|viewport|media-cache|media-download> [args]"
         )
         sys.exit(2)
     cmd = sys.argv[1]
@@ -119,8 +114,6 @@ def main() -> None:
         cmd_media_cache()
     elif cmd == "media-download":
         cmd_media_download(rest)
-    elif cmd == "media-file" and rest:
-        cmd_media_file(rest[0])
     else:
         print("Unknown command or missing argument")
         sys.exit(2)

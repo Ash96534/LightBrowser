@@ -32,7 +32,6 @@ from PyQt6.QtWebEngineCore import (
     QWebEngineDownloadRequest,
     QWebEnginePage,
     QWebEngineProfile,
-    QWebEngineSettings,
 )
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWidgets import QApplication, QMainWindow
@@ -48,10 +47,6 @@ COOKIES_FILE = APP_DIR / "cookies.json"
 CREDENTIALS_FILE = APP_DIR / "credentials.json"
 for d in (APP_DIR, CACHE_DIR, MEDIA_DIR):
     d.mkdir(parents=True, exist_ok=True)
-
-
-# ring buffer size for console / network event capture
-RING_BUFFER_MAX_SIZE = 1000
 
 
 def sanitize_filename(url: str, default: str = "media") -> str:
@@ -285,9 +280,6 @@ class LightBrowser(QMainWindow):
         self.profile.setPersistentCookiesPolicy(
             QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies
         )
-        self.profile.settings().setAttribute(
-            QWebEngineSettings.WebAttribute.LocalStorageEnabled, True
-        )
 
         self.cookie_store: QWebEngineCookieStore = self.profile.cookieStore()
         self.jar = CookieJar(self.cookie_store)
@@ -383,8 +375,8 @@ class LightBrowser(QMainWindow):
     # ---- console / network ring buffer (Task 2) ----
     def _trim_ring_buffer(self, buffer: list[Any]) -> None:
         """Drop oldest entries once the buffer exceeds the max size."""
-        if len(buffer) > RING_BUFFER_MAX_SIZE:
-            del buffer[: len(buffer) - RING_BUFFER_MAX_SIZE]
+        if len(buffer) > 1000:
+            del buffer[: len(buffer) - 1000]
 
     def _on_console_message(self, level, message, line, source_id) -> None:
         # this PyQt6 build exposes the Qt5-style javaScriptConsoleMessage
@@ -454,11 +446,6 @@ class LightBrowser(QMainWindow):
             "errors": [],
         }
         self.view.setUrl(QUrl.fromUserInput(url))
-
-    def evaluate_js(self, script: str) -> Any:
-        holder: list[Any] = []
-        self.page.runJavaScript(script, lambda r: holder.append(r))
-        return holder
 
     def _capture_screenshot(self) -> None:
         """Capture a full-page screenshot on the GUI thread (Qt fallback).

@@ -18,6 +18,12 @@ build/
 *.log
 *.err
 
+# SDD workspace (subagent-driven-development)
+.superpowers/
+
+# Batch test results (generated at run time)
+test_results/
+
 # IDE
 .vscode/
 .idea/
